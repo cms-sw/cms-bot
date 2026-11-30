@@ -29,6 +29,7 @@ for dir in pull-request-integration ; do
   done
   for dir in $(ls -rtd PR-*/* | head -n -${ROOT_FILES_TO_KEEP}) ; do
     find $dir -mindepth 3 -maxdepth 3 -name '*.root' | xargs -i --no-run-if-empty $DRY_RUN rm -f "{}"
+    rm -rf $dir/cmssw.tar.gz $dir/scram-rebuild.log $dir/trackerMaterialAnalysisPlots
   done
 done
 

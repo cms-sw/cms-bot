@@ -18,12 +18,13 @@ tfiles=$(grep '/.meta_data/store/' keep_files.txt | wc -l)
 [ ${tfiles} -eq 0 ] && exit 1
 echo "Total files : ${tfiles}"
 for arch in $($s3cmd ls ${s3bucket}/store/ | grep '^\s\s*DIR\s' | sed "s|.*${s3bucket}/store/||;s|/*$||" | sort) ; do
-  echo "Working on $arch"
   $s3cmd ls ${s3bucket}/store/${arch}/ | sort > all_files.txt
   cat all_files.txt | grep -v '\.sig$' > files.txt
   cat all_files.txt | grep    '\.sig$' > sig.txt
   rm -f all_files.txt
+  echo "Working on $arch .... $(cat files.txt | wc -l) / $(cat sig.txt | wc -l)"
   adel=0
+  kept=0
   # Delete all packages which are not in meta_data
   while read -r date time size url; do
     rpm=$(echo "${url}" | sed 's|.*/||')
@@ -78,7 +79,9 @@ for arch in $($s3cmd ls ${s3bucket}/store/ | grep '^\s\s*DIR\s' | sed "s|.*${s3b
     fi
   done < files.txt
   rm -f files.txt
-  echo "Architecture $arch: ${kept}/${adel} active/deleted"
+  if [ $adel -gt 0 ] ; then
+    echo "Architecture $arch: ${kept}/${adel} active/deleted"
+  fi
 done
 wait
 echo "Deleted $del files"

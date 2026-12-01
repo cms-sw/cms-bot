@@ -28,9 +28,12 @@ for dir in pull-request-integration ; do
     fi
   done
   for dir in $(ls -rtd PR-*/* | head -n -${ROOT_FILES_TO_KEEP}) ; do
+    touch -r $dir .timestamp
     find $dir -mindepth 3 -maxdepth 3 -name '*.root' | xargs -i --no-run-if-empty $DRY_RUN rm -f "{}"
     rm -rf $dir/cmssw.tar.gz $dir/scram-rebuild.log $dir/trackerMaterialAnalysisPlots $dir/llvm-analysis $dir/externals
+    touch -r .timestamp $dir
   done
+  rm -f .timestamp
 done
 
 JOBS_TO_KEEP=100

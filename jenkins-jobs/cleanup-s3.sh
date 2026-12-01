@@ -7,62 +7,78 @@ if [ ! -x "${s3cmd}" ] ; then
 fi
 days_to_keep="$2"
 [ "$2" == "" ] && days_to_keep=60
+[ ${days_to_keep} -lt 60 ] && days_to_keep=60
 threshold=$(date -d "$days_to_keep days ago" '+%Y-%m-%d')
-sig_threshold=$(date -d "2 days ago" '+%Y-%m-%d')
+xthreshold=$(date -d "2 days ago" '+%Y-%m-%d')
 del=0
 MAX_JOBS=8
 ERR=0
 $s3cmd ls -r ${s3bucket}/.meta_data/store/ > keep_files.txt
+tfiles=$(grep '/.meta_data/store/' keep_files.txt | wc -l)
+[ ${tfiles} -eq 0 ] && exit 1
+echo "Total files : ${tfiles}"
 for arch in $($s3cmd ls ${s3bucket}/store/ | grep '^\s\s*DIR\s' | sed "s|.*${s3bucket}/store/||;s|/*$||" | sort) ; do
   echo "Working on $arch"
   $s3cmd ls ${s3bucket}/store/${arch}/ | sort > all_files.txt
   cat all_files.txt | grep -v '\.sig$' > files.txt
   cat all_files.txt | grep    '\.sig$' > sig.txt
-  rm all_files.txt
+  rm -f all_files.txt
   adel=0
-  kept=0
+  # Delete all packages which are not in meta_data
   while read -r date time size url; do
-    AGE="Unknown"
-    DEL_IT=false
-    rpm=$(echo ${url}| sed 's|.*/||')
-    if [ $(grep "/${rpm}.sig" sig.txt | wc -l) -eq 0 ] ; then
+    rpm=$(echo "${url}" | sed 's|.*/||')
+    if ! grep -q "/${rpm}.sig" sig.txt ; then
       echo "====> ERROR: Missing store/${arch}/${rpm}.sig"
       ERR=1
     fi
-    if grep -q "/${rpm}" keep_files.txt ; then
-      AGE="MetaData"
-    elif [[ "$date" > "$threshold" ]] ; then
+    if [[ "$date" > "${xthreshold}" ]] ; then continue ; fi
+    if ! grep -q "/${rpm}" keep_files.txt ; then
+      while [ $(jobs -p | wc -l) -ge ${MAX_JOBS} ]; do sleep 0.2 ; done
+      echo "==> No ref in meta data: $rpm"
+      $s3cmd rm ${s3bucket}/store/${arch}/${rpm} &
+      $s3cmd rm ${s3bucket}/store/${arch}/${rpm}.sig &
+      let del=$del+1
+      let adel=$adel+1
+    fi
+  done < files.txt
+  #Delete all signature files which do not have corresponding package file
+  while read -r date time size url; do
+    if [[ "$date" > "${xthreshold}" ]] ; then continue ; fi
+    rpm=$(echo ${url} | sed 's|.*/||;s|\.sig$||')
+    if ! grep -q "/${rpm}$" files.txt  ; then
+      while [ $(jobs -p | wc -l) -ge ${MAX_JOBS} ]; do sleep 0.1 ; done
+      $s3cmd rm ${s3bucket}/store/${arch}/${rpm}.sig &
+    fi
+  done < sig.txt
+  rm -f sig.txt
+  grep "/store/${arch}/" keep_files.txt > files.txt || true
+  while read -r date time size url; do
+    DEL_IT=""
+    rpm=$(echo "${url}" | sed 's|.*/||')
+    if [[ "$date" > "$threshold" ]] ; then
       for json in $(find /data/cmssw/repos/cms/${arch} -mindepth 2 -maxdepth 2 -name RPMS.json) ; do
-        if [ $(grep "${rpm}" $json |wc -l) -gt 0 ] ; then
-          AGE="REPO"
-          DEL_IT=true
+        if grep -q "${rpm}" $json ; then
+          DEL_IT="REPO"
           break
         fi
       done
     else
-      AGE="$date"
-      DEL_IT=true
+      DEL_IT="$date"
     fi
-    if $DEL_IT ; then
+    if [ "${DEL_IT}" != "" ] ; then
       while [ $(jobs -p | wc -l) -ge ${MAX_JOBS} ]; do sleep 0.2 ; done
-      echo "$rpm ($AGE)"
+      echo "==> $DEL_IT: $rpm"
       $s3cmd rm ${s3bucket}/store/${arch}/${rpm} &
       $s3cmd rm ${s3bucket}/store/${arch}/${rpm}.sig &
+      $s3cmd rm ${s3bucket}/.meta_data/store/${arch}/${rpm} &
       let del=$del+1
       let adel=$adel+1
     else
       let kept=$kept+1
     fi
   done < files.txt
+  rm -f files.txt
   echo "Architecture $arch: ${kept}/${adel} active/deleted"
-  while read -r date time size url; do
-    if [ $(grep "/${rpm}$" files.txt | wc -l) -eq 0 ] ; then
-      if [[ "$date" > "${sig_threshold}" ]] ; then continue ; fi
-      while [ $(jobs -p | wc -l) -ge ${MAX_JOBS} ]; do sleep 0.1 ; done
-      echo "Del: ${arch}/${rpm}.sig"
-      $s3cmd rm ${s3bucket}/store/${arch}/${rpm}.sig &
-    fi
-  done < sig.txt
 done
 wait
 echo "Deleted $del files"

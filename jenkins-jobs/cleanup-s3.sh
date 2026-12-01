@@ -29,13 +29,13 @@ for arch in $($s3cmd ls ${s3bucket}/store/ | grep '^\s\s*DIR\s' | sed "s|.*${s3b
   while read -r date time size url; do
     rpm=$(echo "${url}" | sed 's|.*/||')
     if ! grep -q "/${rpm}.sig" sig.txt ; then
-      echo "====> ERROR: Missing store/${arch}/${rpm}.sig"
+      echo "  ==> ERROR: Missing store/${arch}/${rpm}.sig"
       ERR=1
     fi
     if [[ "$date" > "${xthreshold}" ]] ; then continue ; fi
     if ! grep -q "/${rpm}" keep_files.txt ; then
       while [ $(jobs -p | wc -l) -ge ${MAX_JOBS} ]; do sleep 0.2 ; done
-      echo "==> No ref in meta data: $rpm"
+      echo "  ==> No ref in meta data: $rpm"
       $s3cmd rm ${s3bucket}/store/${arch}/${rpm} &
       $s3cmd rm ${s3bucket}/store/${arch}/${rpm}.sig &
       let del=$del+1
@@ -53,11 +53,12 @@ for arch in $($s3cmd ls ${s3bucket}/store/ | grep '^\s\s*DIR\s' | sed "s|.*${s3b
   done < sig.txt
   rm -f sig.txt
   grep "/store/${arch}/" keep_files.txt > files.txt || true
+  find /data/cmssw/repos/cms/${arch} -mindepth 2 -maxdepth 2 -name RPMS.json > rpms.txt || true
   while read -r date time size url; do
     DEL_IT=""
     rpm=$(echo "${url}" | sed 's|.*/||')
     if [[ "$date" > "$threshold" ]] ; then
-      for json in $(find /data/cmssw/repos/cms/${arch} -mindepth 2 -maxdepth 2 -name RPMS.json) ; do
+      for json in $(cat rpms.txt) ; do
         if grep -q "${rpm}" $json ; then
           DEL_IT="REPO"
           break
@@ -68,7 +69,7 @@ for arch in $($s3cmd ls ${s3bucket}/store/ | grep '^\s\s*DIR\s' | sed "s|.*${s3b
     fi
     if [ "${DEL_IT}" != "" ] ; then
       while [ $(jobs -p | wc -l) -ge ${MAX_JOBS} ]; do sleep 0.2 ; done
-      echo "==> $DEL_IT: $rpm"
+      echo "  ==> $DEL_IT: $rpm"
       $s3cmd rm ${s3bucket}/store/${arch}/${rpm} &
       $s3cmd rm ${s3bucket}/store/${arch}/${rpm}.sig &
       $s3cmd rm ${s3bucket}/.meta_data/store/${arch}/${rpm} &
@@ -78,7 +79,7 @@ for arch in $($s3cmd ls ${s3bucket}/store/ | grep '^\s\s*DIR\s' | sed "s|.*${s3b
       let kept=$kept+1
     fi
   done < files.txt
-  rm -f files.txt
+  rm -f files.txt rpms.txt
   if [ $adel -gt 0 ] ; then
     echo "Architecture $arch: ${kept}/${adel} active/deleted"
   fi

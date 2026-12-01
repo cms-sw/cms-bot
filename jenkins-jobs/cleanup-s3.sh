@@ -22,7 +22,7 @@ for arch in $($s3cmd ls ${s3bucket}/store/ | grep '^\s\s*DIR\s' | sed "s|.*${s3b
   cat all_files.txt | grep -v '\.sig$' > files.txt
   cat all_files.txt | grep    '\.sig$' > sig.txt
   rm -f all_files.txt
-  echo "Working on $arch .... $(cat files.txt | wc -l) / $(cat sig.txt | wc -l)"
+  echo "Working on $arch .... $(cat files.txt | wc -l) / $(cat sig.txt | wc -l) / $(grep "/.meta_data/store/${arch}/" keep_files.txt | wc -l)"
   adel=0
   kept=0
   # Delete all packages which are not in meta_data

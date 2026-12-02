@@ -29,10 +29,10 @@ for dir in pull-request-integration ; do
   done
   for dir in $(ls -rtd PR-*/* | head -n -${ROOT_FILES_TO_KEEP}) ; do
     touch -r $dir .timestamp
-    find $dir -mindepth 3 -maxdepth 3 -name '*.root' | xargs -i --no-run-if-empty $DRY_RUN rm -f "{}"
-    rm -rf $dir/cmssw.tar.gz $dir/scram-rebuild.log $dir/llvm-analysis $dir/externals
-    rm -rf $dir/usedby.txt $dir/build.log
-    rm -rf $dir/trackerMaterialAnalysisPlots $dir/materialBudgetTrackerPlots
+    find $dir -mindepth 3 -maxdepth 3 -name '*.root' | xargs -i --no-run-if-empty $DRY_RUN rm -f "{}" || true
+    rm -rf $dir/cmssw.tar.gz $dir/scram-rebuild.log $dir/llvm-analysis $dir/externals  || true
+    rm -rf $dir/usedby.txt $dir/build.log  || true
+    rm -rf $dir/trackerMaterialAnalysisPlots $dir/materialBudgetTrackerPlots  || true
     touch -r .timestamp $dir
   done
   rm -f .timestamp

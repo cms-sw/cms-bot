@@ -53,7 +53,7 @@ if python3 -c 'import yaml' ; then
 fi
 
 touch ${UP_DIR}/all-changed-files.txt
-echo 'Options +Indexes' ${UP_DIR}/.htaccess
+echo 'Options +Indexes' > ${UP_DIR}/.htaccess
 git cms-init --upstream-only
 source $CMS_BOT_DIR/jenkins-artifacts
 pushd $CMSSW_BASE/src

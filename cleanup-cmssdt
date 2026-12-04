@@ -33,6 +33,7 @@ for dir in pull-request-integration ; do
     rm -rf $dir/cmssw.tar.gz $dir/scram-rebuild.log $dir/llvm-analysis $dir/externals  || true
     rm -rf $dir/usedby.txt $dir/build.log  || true
     rm -rf $dir/trackerMaterialAnalysisPlots $dir/materialBudgetTrackerPlots  || true
+    rm -rf $dir/addOnTests || true
     touch -r .timestamp $dir
   done
   rm -f .timestamp

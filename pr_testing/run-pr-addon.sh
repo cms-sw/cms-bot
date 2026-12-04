@@ -48,6 +48,7 @@ else
   echo "no errors in the addOnTests!!"
   echo 'ADDON_TESTS;OK,AddOn Tests,See Logs,addOnTests' >> ${RESULTS_DIR}/adddon.txt
 fi
+rm -rf $WORKSPACE/addOnTests/logs
 prepare_upload_results
 if $ADDON_OK ; then
   mark_commit_status_all_prs 'addon' 'success' -u "${BUILD_URL}" -d "Passed"

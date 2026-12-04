@@ -11,7 +11,7 @@ JENKINS_ARTIFACTS=/data/sdt/SDT/jenkins-artifacts
 CVMFS_JENKINS_ARTIFACTS=/cvmfs/cms-ib.cern.ch/jenkins-artifacts
 DIRS_PROCESSED=""
 JOBS_TO_KEEP=400
-ROOT_FILES_TO_KEEP=50
+ROOT_FILES_TO_KEEP=75
 RUNS_TO_KEEP=5
 #Keep $JOBS_TO_KEEP of these
 for dir in pull-request-integration ; do
@@ -33,7 +33,7 @@ for dir in pull-request-integration ; do
     rm -rf $dir/cmssw.tar.gz $dir/scram-rebuild.log $dir/llvm-analysis $dir/externals  || true
     rm -rf $dir/usedby.txt $dir/build.log  || true
     rm -rf $dir/trackerMaterialAnalysisPlots $dir/materialBudgetTrackerPlots  || true
-    rm -rf $dir/addOnTests || true
+    rm -rf $dir/addOnTests $dir/runTheMatrixINPUT-results $dir/dasqueries || true
     touch -r .timestamp $dir
   done
   rm -f .timestamp

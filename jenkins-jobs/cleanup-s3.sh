@@ -13,12 +13,12 @@ xthreshold=$(date -d "2 days ago" '+%Y-%m-%d')
 del=0
 MAX_JOBS=8
 ERR=0
-$s3cmd ls -r ${s3bucket}/.meta_data/store/ > keep_files.txt
+$s3cmd ls -r ${s3bucket}/.meta_data/store/ | sort -n > keep_files.txt
 tfiles=$(grep '/.meta_data/store/' keep_files.txt | wc -l)
 [ ${tfiles} -eq 0 ] && exit 1
 echo "Total files : ${tfiles}"
 for arch in $($s3cmd ls ${s3bucket}/store/ | grep '^\s\s*DIR\s' | sed "s|.*${s3bucket}/store/||;s|/*$||" | sort) ; do
-  $s3cmd ls ${s3bucket}/store/${arch}/ | sort > all_files.txt
+  $s3cmd ls ${s3bucket}/store/${arch}/ | sort -n > all_files.txt
   cat all_files.txt | grep -v '\.sig$' > files.txt
   cat all_files.txt | grep    '\.sig$' > sig.txt
   rm -f all_files.txt
@@ -32,7 +32,7 @@ for arch in $($s3cmd ls ${s3bucket}/store/ | grep '^\s\s*DIR\s' | sed "s|.*${s3b
       echo "  ==> ERROR: Missing store/${arch}/${rpm}.sig"
       ERR=1
     fi
-    if [[ "$date" > "${xthreshold}" ]] ; then continue ; fi
+    if [[ "$date" > "${xthreshold}" ]] ; then break ; fi
     if ! grep -q "/${rpm}" keep_files.txt ; then
       while [ $(jobs -p | wc -l) -ge ${MAX_JOBS} ]; do sleep 0.2 ; done
       echo "  ==> No ref in meta data: $rpm"
@@ -44,7 +44,7 @@ for arch in $($s3cmd ls ${s3bucket}/store/ | grep '^\s\s*DIR\s' | sed "s|.*${s3b
   done < files.txt
   #Delete all signature files which do not have corresponding package file
   while read -r date time size url; do
-    if [[ "$date" > "${xthreshold}" ]] ; then continue ; fi
+    if [[ "$date" > "${xthreshold}" ]] ; then break ; fi
     rpm=$(echo ${url} | sed 's|.*/||;s|\.sig$||')
     if ! grep -q "/${rpm}$" files.txt  ; then
       while [ $(jobs -p | wc -l) -ge ${MAX_JOBS} ]; do sleep 0.1 ; done
@@ -55,6 +55,7 @@ for arch in $($s3cmd ls ${s3bucket}/store/ | grep '^\s\s*DIR\s' | sed "s|.*${s3b
   grep "/store/${arch}/" keep_files.txt > files.txt || true
   find /data/cmssw/repos/cms/${arch} -mindepth 2 -maxdepth 2 -name RPMS.json > rpms.txt || true
   while read -r date time size url; do
+    if [[ "$date" > "${xthreshold}" ]] ; then break ; fi
     DEL_IT=""
     rpm=$(echo "${url}" | sed 's|.*/||')
     if [[ "$date" > "$threshold" ]] ; then

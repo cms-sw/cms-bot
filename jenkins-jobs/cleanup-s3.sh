@@ -7,7 +7,7 @@ if [ ! -x "${s3cmd}" ] ; then
 fi
 days_to_keep="$2"
 [ "$2" == "" ] && days_to_keep=60
-[ ${days_to_keep} -lt 60 ] && days_to_keep=60
+[ ${days_to_keep} -lt 30 ] && days_to_keep=30
 threshold=$(date -d "$days_to_keep days ago" '+%Y-%m-%d')
 xthreshold=$(date -d "2 days ago" '+%Y-%m-%d')
 del=0

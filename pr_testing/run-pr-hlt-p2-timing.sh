@@ -18,6 +18,11 @@ mkdir -p ${RESULTS_DIR} $WORKSPACE/json_upload
 cp -r ${HLT_BASEDIR}/${HLT_P2_SCRIPT} $WORKSPACE/rundir
 rm -rf $WORKSPACE/rundir/__pycache__
 
+# The development menu (HLT:75e33_dev) is benchmarked only by releases whose
+# runHLTTiming.sh has the corresponding workflows
+HAS_DEV=0
+if grep -q "run_phase2_dev_gpu" ${HLT_BASEDIR}/${HLT_P2_SCRIPT}/runHLTTiming.sh ; then HAS_DEV=1 ; fi
+
 # Current-run FastTimerService JSON outputs, kept around under their original
 # name so they can be diffed against the baseline JSONs before being moved
 # into $WORKSPACE/json_upload further down.
@@ -36,6 +41,13 @@ upload_gpu_csvs() {
   # NGT Scouting menu files
   cp $WORKSPACE/rundir/logs.NGTScouting_L1P2GT_HLT/cpu_monitor.csv $JENKINS_UPLOAD_DIR/hlt-p2-timing/cpu_monitor_ph2_ngt.csv ||  return 1
   cp $WORKSPACE/rundir/logs.NGTScouting_L1P2GT_HLT/gpu_monitor.csv $JENKINS_UPLOAD_DIR/hlt-p2-timing/gpu_monitor_ph2_ngt.csv ||  return 1
+
+  # HLT development menu files (GPU and CPU-only runs)
+  if [ "$HAS_DEV" -eq 1 ]; then
+    cp $WORKSPACE/rundir/logs.Phase2_L1P2GT_HLT_dev/cpu_monitor.csv $JENKINS_UPLOAD_DIR/hlt-p2-timing/cpu_monitor_ph2_hlt_dev.csv || return 1
+    cp $WORKSPACE/rundir/logs.Phase2_L1P2GT_HLT_dev/gpu_monitor.csv $JENKINS_UPLOAD_DIR/hlt-p2-timing/gpu_monitor_ph2_hlt_dev.csv || return 1
+    cp $WORKSPACE/rundir/logs.Phase2_L1P2GT_HLT_dev_OnCPU/cpu_monitor.csv $JENKINS_UPLOAD_DIR/hlt-p2-timing/cpu_monitor_ph2_hlt_dev_onCPU.csv || return 1
+  fi
 }
 
 ensure_circles_scripts() {
@@ -158,6 +170,19 @@ if which compareMemoryProfiles.py >/dev/null 2>&1; then
     cp cpu_ngt_memory_comparison.png $JENKINS_UPLOAD_DIR/hlt-p2-timing/ || ERR=1
     cp cpu_hltOnCPU_memory_comparison.png $JENKINS_UPLOAD_DIR/hlt-p2-timing/ || ERR=1
 
+    # same comparisons for the HLT development menu
+    if [ "$HAS_DEV" -eq 1 ]; then
+        run_compare "$BASELINE_DIR/gpu_monitor_ph2_hlt_dev.csv" "$PR_DIR/logs.Phase2_L1P2GT_HLT_dev/gpu_monitor.csv" \
+                    --gpu --output hltDev_memory_comparison || ERR=1
+        run_compare "$BASELINE_DIR/cpu_monitor_ph2_hlt_dev.csv" "$PR_DIR/logs.Phase2_L1P2GT_HLT_dev/cpu_monitor.csv" \
+                    --output hltDev_memory_comparison || ERR=1
+        run_compare "$BASELINE_DIR/cpu_monitor_ph2_hlt_dev_onCPU.csv" "$PR_DIR/logs.Phase2_L1P2GT_HLT_dev_OnCPU/cpu_monitor.csv" \
+                    --output hltDevOnCPU_memory_comparison || ERR=1
+        cp gpu_hltDev_memory_comparison.png $JENKINS_UPLOAD_DIR/hlt-p2-timing/ || ERR=1
+        cp cpu_hltDev_memory_comparison.png $JENKINS_UPLOAD_DIR/hlt-p2-timing/ || ERR=1
+        cp cpu_hltDevOnCPU_memory_comparison.png $JENKINS_UPLOAD_DIR/hlt-p2-timing/ || ERR=1
+    fi
+
     # timing (time_real) comparison of the current PR against the reference IB,
     # one plot per menu -- the baseline JSONs live alongside the baseline CSVs
     # fetched above, so no separate get_jenkins_artifacts call is needed.
@@ -172,6 +197,14 @@ if which compareMemoryProfiles.py >/dev/null 2>&1; then
         run_json_compare "$BASELINE_DIR/${RES_PREFIX}_NGT.json" "$PR_DIR/${RES_PREFIX}_NGT.json" \
             "$WORKSPACE/circles/web/groups/hlt.json" "$WORKSPACE/circles/web/colours/default.json" "NGT Scouting timing breakdown" \
             "ngt_timing_comparison" || ERR=1
+        if [ "$HAS_DEV" -eq 1 ]; then
+            run_json_compare "$BASELINE_DIR/${RES_PREFIX}_dev.json" "$PR_DIR/${RES_PREFIX}_dev.json" \
+                "$WORKSPACE/circles/web/groups/hlt.json" "$WORKSPACE/circles/web/colours/default.json" "HLT dev (GPU) timing breakdown" \
+                "hltDev_timing_comparison" || ERR=1
+            run_json_compare "$BASELINE_DIR/${RES_PREFIX}_dev_OnCPU.json" "$PR_DIR/${RES_PREFIX}_dev_OnCPU.json" \
+                "$WORKSPACE/circles/web/groups/hlt.json" "$WORKSPACE/circles/web/colours/default.json" "HLT dev (CPU) timing breakdown" \
+                "hltDevOnCPU_timing_comparison" || ERR=1
+        fi
     else
         echo "compare_multiple_json_hist.py is NOT available"
     fi
@@ -194,6 +227,13 @@ fi
 if [ "$CMSSW_VERSION_NUMBER" -ge 1600 ]; then
     required_files+=(
         "$WORKSPACE/rundir/${RES_PREFIX}_OnCPU.json"
+    )
+fi
+
+if [ "$HAS_DEV" -eq 1 ]; then
+    required_files+=(
+        "$WORKSPACE/rundir/${RES_PREFIX}_dev.json"
+        "$WORKSPACE/rundir/${RES_PREFIX}_dev_OnCPU.json"
     )
 fi
 
@@ -234,6 +274,33 @@ NGT_STATUS="&#10003; ok";       NGT_STATUS_CLASS="ok"
 [ ! -f "$WORKSPACE/json_upload/${RES_PREFIX}_OnCPU.json" ] && HLT_ONCPU_STATUS="&#10007; missing" && HLT_ONCPU_STATUS_CLASS="err"
 [ ! -f "$WORKSPACE/json_upload/${RES_PREFIX}_NGT.json" ]   && NGT_STATUS="&#10007; missing"       && NGT_STATUS_CLASS="err"
 
+# Optional status entries, timing cards and memory section for the HLT development menu
+DEV_STATUS_ITEMS=""
+DEV_TIMING_CARDS=""
+DEV_MEMORY_SECTION=""
+DEV_CSV_LINKS=""
+if [ "$HAS_DEV" -eq 1 ]; then
+  HLT_DEV_STATUS="&#10003; ok";       HLT_DEV_STATUS_CLASS="ok"
+  HLT_DEV_ONCPU_STATUS="&#10003; ok"; HLT_DEV_ONCPU_STATUS_CLASS="ok"
+  [ ! -f "$WORKSPACE/json_upload/${RES_PREFIX}_dev.json" ]       && HLT_DEV_STATUS="&#10007; missing"       && HLT_DEV_STATUS_CLASS="err"
+  [ ! -f "$WORKSPACE/json_upload/${RES_PREFIX}_dev_OnCPU.json" ] && HLT_DEV_ONCPU_STATUS="&#10007; missing" && HLT_DEV_ONCPU_STATUS_CLASS="err"
+  DEV_STATUS_ITEMS="<div class=\"stat\"><span class=\"stat-label\">HLT dev menu</span><span class=\"stat-value ${HLT_DEV_STATUS_CLASS}\">${HLT_DEV_STATUS}</span></div>
+  <div class=\"stat\"><span class=\"stat-label\">HLT dev on CPU</span><span class=\"stat-value ${HLT_DEV_ONCPU_STATUS_CLASS}\">${HLT_DEV_ONCPU_STATUS}</span></div>"
+  DEV_TIMING_CARDS='<div class="card"><a href="hltDev_timing_comparison.png"><img src="hltDev_timing_comparison.png" alt="HLT dev GPU timing comparison" onerror="this.outerHTML='"'"'<div class=\'"'"'placeholder\'"'"'>hltDev_timing_comparison.png not found</div>'"'"'"></a><div class="card-body"><div class="card-title">HLT dev (GPU) <span class="badge badge-gpu">GPU</span></div><div class="card-sub">Phase2_L1P2GT_HLT_dev</div></div></div>
+    <div class="card"><a href="hltDevOnCPU_timing_comparison.png"><img src="hltDevOnCPU_timing_comparison.png" alt="HLT dev CPU timing comparison" onerror="this.outerHTML='"'"'<div class=\'"'"'placeholder\'"'"'>hltDevOnCPU_timing_comparison.png not found</div>'"'"'"></a><div class="card-body"><div class="card-title">HLT dev (CPU) <span class="badge badge-cpu">CPU</span></div><div class="card-sub">Phase2_L1P2GT_HLT_dev_OnCPU</div></div></div>'
+  DEV_MEMORY_SECTION='<div class="section">
+  <div class="section-title">Memory comparisons &mdash; HLT Phase-2 development menu</div>
+  <div class="grid">
+    <div class="card"><a href="gpu_hltDev_memory_comparison.png"><img src="gpu_hltDev_memory_comparison.png" alt="GPU memory - HLT dev menu" onerror="this.outerHTML='"'"'<div class=\'"'"'placeholder\'"'"'>gpu_hltDev_memory_comparison.png not found</div>'"'"'"></a><div class="card-body"><div class="card-title">GPU memory <span class="badge badge-gpu">GPU</span></div><div class="card-sub">Phase2_L1P2GT_HLT_dev</div></div></div>
+    <div class="card"><a href="cpu_hltDev_memory_comparison.png"><img src="cpu_hltDev_memory_comparison.png" alt="CPU memory - HLT dev menu" onerror="this.outerHTML='"'"'<div class=\'"'"'placeholder\'"'"'>cpu_hltDev_memory_comparison.png not found</div>'"'"'"></a><div class="card-body"><div class="card-title">CPU memory <span class="badge badge-cpu">CPU</span></div><div class="card-sub">Phase2_L1P2GT_HLT_dev</div></div></div>
+    <div class="card"><a href="cpu_hltDevOnCPU_memory_comparison.png"><img src="cpu_hltDevOnCPU_memory_comparison.png" alt="CPU memory - HLT dev on CPU" onerror="this.outerHTML='"'"'<div class=\'"'"'placeholder\'"'"'>cpu_hltDevOnCPU_memory_comparison.png not found</div>'"'"'"></a><div class="card-body"><div class="card-title">CPU memory (on CPU run) <span class="badge badge-cpu">CPU</span></div><div class="card-sub">Phase2_L1P2GT_HLT_dev_OnCPU</div></div></div>
+  </div>
+</div>'
+  DEV_CSV_LINKS='<a href="cpu_monitor_ph2_hlt_dev.csv">cpu_monitor_ph2_hlt_dev.csv</a>
+    <a href="gpu_monitor_ph2_hlt_dev.csv">gpu_monitor_ph2_hlt_dev.csv</a>
+    <a href="cpu_monitor_ph2_hlt_dev_onCPU.csv">cpu_monitor_ph2_hlt_dev_onCPU.csv</a>'
+fi
+
 # Build optional CSV section for CMSSW >= 17
 CSV_SECTION=""
 if [ "$CMSSW_VERSION_NUMBER" -ge 1700 ]; then
@@ -243,6 +310,7 @@ if [ "$CMSSW_VERSION_NUMBER" -ge 1700 ]; then
     <a href="cpu_monitor_ph2_hlt_onCPU.csv">cpu_monitor_ph2_hlt_onCPU.csv</a>
     <a href="cpu_monitor_ph2_ngt.csv">cpu_monitor_ph2_ngt.csv</a>
     <a href="gpu_monitor_ph2_ngt.csv">gpu_monitor_ph2_ngt.csv</a>
+    '"${DEV_CSV_LINKS}"'
   </div></div>'
 fi
 
@@ -291,6 +359,7 @@ h1{font-size:1.4rem;font-weight:500;margin-bottom:.25rem}
   <div class="stat"><span class="stat-label">HLT menu</span><span class="stat-value ${HLT_STATUS_CLASS}">${HLT_STATUS}</span></div>
   <div class="stat"><span class="stat-label">HLT on CPU</span><span class="stat-value ${HLT_ONCPU_STATUS_CLASS}">${HLT_ONCPU_STATUS}</span></div>
   <div class="stat"><span class="stat-label">NGT Scouting</span><span class="stat-value ${NGT_STATUS_CLASS}">${NGT_STATUS}</span></div>
+  ${DEV_STATUS_ITEMS}
   <div class="stat"><span class="stat-label">Baseline</span><span class="stat-value">${COMPARISON_RELEASE}</span></div>
 </div>
 <div class="section">
@@ -299,6 +368,7 @@ h1{font-size:1.4rem;font-weight:500;margin-bottom:.25rem}
     <div class="card"><a href="hlt_timing_comparison.png"><img src="hlt_timing_comparison.png" alt="HLT GPU timing comparison" onerror="this.outerHTML='<div class=\'placeholder\'>hlt_timing_comparison.png not found</div>'"></a><div class="card-body"><div class="card-title">HLT (GPU) <span class="badge badge-gpu">GPU</span></div><div class="card-sub">Phase2_L1P2GT_HLT</div></div></div>
     <div class="card"><a href="hltOnCPU_timing_comparison.png"><img src="hltOnCPU_timing_comparison.png" alt="HLT CPU timing comparison" onerror="this.outerHTML='<div class=\'placeholder\'>hltOnCPU_timing_comparison.png not found</div>'"></a><div class="card-body"><div class="card-title">HLT (CPU) <span class="badge badge-cpu">CPU</span></div><div class="card-sub">Phase2_L1P2GT_HLT_OnCPU</div></div></div>
     <div class="card"><a href="ngt_timing_comparison.png"><img src="ngt_timing_comparison.png" alt="NGT Scouting timing comparison" onerror="this.outerHTML='<div class=\'placeholder\'>ngt_timing_comparison.png not found</div>'"></a><div class="card-body"><div class="card-title">NGT Scouting <span class="badge badge-gpu">GPU</span></div><div class="card-sub">NGTScouting_L1P2GT_HLT</div></div></div>
+    ${DEV_TIMING_CARDS}
   </div>
 </div>
 <div class="section">
@@ -316,6 +386,7 @@ h1{font-size:1.4rem;font-weight:500;margin-bottom:.25rem}
     <div class="card"><a href="cpu_ngt_memory_comparison.png"><img src="cpu_ngt_memory_comparison.png" alt="CPU memory - NGT Scouting" onerror="this.outerHTML='<div class=\'placeholder\'>cpu_ngt_memory_comparison.png not found</div>'"></a><div class="card-body"><div class="card-title">CPU memory <span class="badge badge-cpu">CPU</span></div><div class="card-sub">NGTScouting_L1P2GT_HLT</div></div></div>
   </div>
 </div>
+${DEV_MEMORY_SECTION}
 ${CSV_SECTION}
 <div class="section">
   <div class="section-title">Links</div>

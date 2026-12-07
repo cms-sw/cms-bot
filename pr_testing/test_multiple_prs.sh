@@ -438,8 +438,8 @@ pushd $CMSSW_IB
         echo "Changed files cms-sw/cmssw"
         cat $WORKSPACE/cmssw-changed-files.txt
         if should_enable_gpu_tests $WORKSPACE/cmssw-changed-files.txt ; then
-          SELECTED_GPU_TYPES=$(IFS=,; echo "${ALL_GPU_TYPES[*]}")
-          ENABLE_BOT_TESTS=$(echo "${ENABLE_BOT_TESTS} ${ALL_GPU_TYPES[*]}" | tr ' ' '\n' | sort | grep -v '^$' | uniq | tr '\n' ' ')
+          SELECTED_GPU_TYPES=$(IFS=,; echo "${REQUIRED_GPU_TYPES[*]}")
+          ENABLE_BOT_TESTS=$(echo "${ENABLE_BOT_TESTS} ${REQUIRED_GPU_TYPES[*]}" | tr ' ' '\n' | sort | grep -v '^$' | uniq | tr '\n' ' ')
           echo "Auto enabled GPU tests: ${SELECTED_GPU_TYPES}"
         fi
       fi

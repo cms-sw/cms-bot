@@ -102,7 +102,14 @@
         "visualization",
         "geometry"
       ],
+      "end_date": 1796688000,
       "start_date": 1377043200
+    },
+    {
+      "category": [
+        "core"
+      ],
+      "start_date": 1796688000
     }
   ],
   "Electricks94": [
@@ -2196,7 +2203,15 @@
         "visualization",
         "geometry"
       ],
+      "end_date": 1796688000,
       "start_date": 1578268800
+    },
+    {
+      "category": [
+        "heterogeneous",
+        "core"
+      ],
+      "start_date": 1796688000
     }
   ],
   "malbouis": [

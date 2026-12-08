@@ -61,7 +61,7 @@ COMPARISON_MISSING_MAP = ["slava77"]
 
 # CMS L2's and the CMSSW categories they are responsible for. They can also request to start pull requests testing
 CMSSW_L2 = {
-    "Dr15Jones": ["core", "visualization", "geometry"],
+    "Dr15Jones": ["core"],
     "Martin-Grunewald": ["hlt"],
     "mmusich": ["hlt"],
     "teteumac": ["pdmv"],
@@ -86,7 +86,7 @@ CMSSW_L2 = {
     "pietroGru": ["heterogeneous"],  # Pietro Grutta
     "sbaldu": ["heterogeneous"],  # Simone Balducci
     "forthommel": ["reconstruction", "proton-pog"],
-    "makortel": ["heterogeneous", "core", "visualization", "geometry"],
+    "makortel": ["heterogeneous", "core"],
     "mandrenguyen": ["operations"],
     "mdhildreth": ["simulation", "geometry", "fastsim"],
     "mkirsano": ["generators"],

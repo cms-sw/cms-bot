@@ -24,6 +24,14 @@ if [ "$CMSSW_VERSION_NUMBER" -ge 1700 ]; then
     mv logs.NGTScouting_L1P2GT_HLT/cpu_monitor.csv  $WORKSPACE/upload/cpu_monitor_ph2_ngt.csv &&
     mv logs.NGTScouting_L1P2GT_HLT/gpu_monitor.csv  $WORKSPACE/upload/gpu_monitor_ph2_ngt.csv
   ) || RES="failed"
+  # development menu (HLT:75e33_dev), only run by releases whose runHLTTiming.sh has it
+  if [ -d logs.Phase2_L1P2GT_HLT_dev ] || [ -d logs.Phase2_L1P2GT_HLT_dev_OnCPU ] ; then
+    (
+      mv logs.Phase2_L1P2GT_HLT_dev/cpu_monitor.csv       $WORKSPACE/upload/cpu_monitor_ph2_hlt_dev.csv &&
+      mv logs.Phase2_L1P2GT_HLT_dev/gpu_monitor.csv       $WORKSPACE/upload/gpu_monitor_ph2_hlt_dev.csv &&
+      mv logs.Phase2_L1P2GT_HLT_dev_OnCPU/cpu_monitor.csv $WORKSPACE/upload/cpu_monitor_ph2_hlt_dev_onCPU.csv
+    ) || RES="failed"
+  fi
 fi
 echo "${RES}" > $WORKSPACE/upload/status.txt
 send_jenkins_artifacts $WORKSPACE/upload hlt-p2-timing/$RELEASE_FORMAT/${ARCHITECTURE}/

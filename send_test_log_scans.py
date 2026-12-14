@@ -15,9 +15,12 @@ This script (its own Jenkins job on the same node) sends everything that is wait
      refused but kept there for the chatbot people to look at);
   4. repeats until the outbox is empty (or --max-minutes is over), and sends which jobs of
      the recent RelVal builds reported back (the done.<i>of<N> files in pyRelValPartialLogs),
-     so the VM knows when a build is complete.
+     so the VM knows when a build is complete;
+  5. sends the QA logs (dupDict, python configs) of the IBs of the last days that changed
+     since they were last confirmed (<outbox>/qa-sent.json), so the chat can say why Q/A failed.
 
-Nothing stays on this machine and nobody has to clean up: the outbox is normally empty.
+Nothing stays on this machine and nobody has to clean up: the outbox is normally empty
+(only qa-sent.json, the QA logs of the last days already confirmed; gone when there are none).
 A file that was not confirmed is sent again next run; after KEEP_DAYS (the VM was down that
 long) it is deleted. Left-over .tmp files are deleted after a day.
 
@@ -38,6 +41,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import gzip
 import hashlib
 import io
 import json
@@ -67,6 +71,12 @@ PROGRESS_RE = re.compile(
 )
 DONE_RE = re.compile(r"^done\.")
 TOTAL_RE = re.compile(r"^done\.\d+of(\d+)$")
+QA_FILES = ("dupDict-dup.log", "dupDict-edmPD.log", "dupDict-lostDefs.log", "chkPyConf.log")
+QA_DAYS = 3  # send the QA logs of builds whose QA ran in the last days
+QA_MAX_BYTES = 64 * 1024  # per log; real ones are < 1 KB
+QA_STATE = "qa-sent.json"  # {"sent": {name: sha256}, "refused": {name: [sha256, time]}}
+QA_RETRY_HOURS = 6  # a refused QA file is sent again after this
+QA_RE = re.compile(r"^(?P<arch>[^/]+)/www/[^/]+/[^/]+/(?P<tag>CMSSW_[^/]+)$")
 
 
 class StopRun(Exception):
@@ -265,6 +275,98 @@ def send_progress(root: str, url: str, token: str, sleep) -> None:
         raise OSError("progress not confirmed")
 
 
+def qa_results(root: str, now: float | None = None) -> dict[str, bytes]:
+    """{"qa/qa__<arch>__<tag>.json.gz": gzip} for every IB whose QA logs changed in the last days.
+    The same logs always give the same bytes, so an unchanged IB is not sent again."""
+    since = (now or time.time()) - QA_DAYS * 86400
+    found = {}
+    for folder in glob.glob(os.path.join(glob.escape(root), "*/www/*/*/CMSSW_*")):
+        m = QA_RE.match(os.path.relpath(folder, root).replace(os.sep, "/"))
+        if not m:
+            continue
+        files = []
+        for name in QA_FILES:
+            try:
+                with open(os.path.join(folder, name), "rb") as fh:
+                    raw = fh.read(QA_MAX_BYTES + 1)
+                    mtime = int(os.fstat(fh.fileno()).st_mtime)
+            except OSError:
+                continue  # not run (yet), or removed meanwhile
+            text = raw[:QA_MAX_BYTES].decode("utf-8", "replace")
+            files.append(
+                dict(name=name, text=text, truncated=len(raw) > QA_MAX_BYTES, mtime=mtime)
+            )
+        if not files or max(f["mtime"] for f in files) < since:
+            continue
+        when = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(max(f["mtime"] for f in files)))
+        source = dict(
+            kind="qa",
+            arch=m.group("arch"),
+            tag=m.group("tag"),
+            variant="",
+            path=folder,
+            scanned_at=when,
+            scanner_version=1,
+        )
+        doc = dict(kind="qa", source=source, files=files, problems=[])
+        data = json.dumps(doc, sort_keys=True).encode()
+        found[f"qa/qa__{m.group('arch')}__{m.group('tag')}.json.gz"] = gzip.compress(data, mtime=0)
+    return found
+
+
+def send_qa(root: str, outbox: str, url: str, token: str, counts: dict, sleep, out) -> None:
+    """The changed QA results, a few hundred per request. Only what the VM saved is remembered as sent;
+    a refused one is tried again after QA_RETRY_HOURS (e.g. a VM that does not take QA logs yet).
+    """
+    state_path = os.path.join(outbox, QA_STATE)
+    try:
+        with open(state_path) as fh:
+            state = json.load(fh)
+        sent, refused = dict(state.get("sent") or {}), dict(state.get("refused") or {})
+    except (OSError, ValueError, AttributeError, TypeError):
+        sent, refused = {}, {}
+    refused = {n: r for n, r in refused.items() if isinstance(r, list) and len(r) == 2}
+    now = time.time()
+    found = qa_results(root, now)
+    digests = {n: hashlib.sha256(d).hexdigest() for n, d in found.items()}
+    todo = sorted(
+        n
+        for n in found
+        if sent.get(n) != digests[n]
+        and not (
+            refused.get(n, [None])[0] == digests[n] and now - refused[n][1] < QA_RETRY_HOURS * 3600
+        )
+    )
+    for start in range(0, len(todo), BATCH_FILES):
+        part = {n: found[n] for n in todo[start : start + BATCH_FILES]}
+        try:
+            answer = deliver(url, token, make_tar(part), sleep)
+        except BadBatch as exc:
+            out(f"REFUSED {len(part)} QA files as a whole: {exc} (tried again later)")
+            refused.update({n: [digests[n], now] for n in part})
+            continue
+        saved, why = answer.get("saved") or {}, answer.get("rejected") or {}
+        for name in part:
+            if name in why:
+                out(f"REFUSED {name}: {why[name]} (tried again later)")
+                refused[name] = [digests[name], now]
+            elif saved.get(name) == digests[name]:
+                sent[name] = digests[name]
+                refused.pop(name, None)
+                counts["qa"] += 1
+    # older builds drop out by themselves
+    sent = {n: d for n, d in sent.items() if n in found}
+    refused = {n: r for n, r in refused.items() if n in found}
+    if not sent and not refused:
+        if os.path.exists(state_path):
+            os.remove(state_path)
+        return
+    tmp = state_path + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump({"sent": sent, "refused": refused}, fh)
+    os.replace(tmp, state_path)
+
+
 def folders(outbox: str) -> list[str]:
     return [
         os.path.join(outbox, folder)
@@ -321,11 +423,13 @@ def run(
         for folder in folders(outbox):
             for path in waiting(folder):
                 out(f"would send {name_of(path)}")
+        for name in sorted(qa_results(root)):
+            out(f"would send {name} (if changed)")
         return 0
     os.makedirs(outbox, exist_ok=True)
     os.utime(outbox)  # "the sender is alive": cms-bot scans only while this is recent
     endpoint = url.rstrip("/") + "/api/test-logs/batch"
-    counts = {"sent": 0, "refused": 0, "unconfirmed": 0}
+    counts = {"sent": 0, "refused": 0, "unconfirmed": 0, "qa": 0}
     tried: set[str] = set()
     until = time.time() + max_minutes * 60
     code = 0
@@ -344,6 +448,14 @@ def run(
         code = 2
     except OSError as exc:
         out(f"NOT SENT: {exc}; next run tries again")
+    if code != 2:
+        try:  # on its own: a progress or test-log problem must not hold up the QA logs
+            send_qa(root, outbox, endpoint, token, counts, sleep, out)
+        except StopRun as exc:
+            out(f"STOP: the VM refused the QA logs ({exc})")
+            code = 2
+        except OSError as exc:
+            out(f"QA logs NOT SENT: {exc}; next run tries again")
     remove_old(outbox, out)
     age = oldest_hours(outbox)
     if age > OLD_FILE_HOURS:

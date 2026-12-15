@@ -44,7 +44,7 @@ function get_pr_relval_args() {
     [ "$WF_LIST" = "" ] || WF_LIST="-l $WF_LIST"
     WF_ARGS="${WF_LIST} ${wf_args}"
   fi
-  echo "${WF_ARGS}"
+  echo "${WF_ARGS}" | sed 's|^ *||;s| *$||'
 }
 
 function is_doc_file()

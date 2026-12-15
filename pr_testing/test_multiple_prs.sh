@@ -1707,8 +1707,8 @@ if [ "X$DO_SHORT_MATRIX" = Xtrue ]; then
         echo "DO_COMPARISON=false" >> ${prop_file}
       fi
       echo "MATRIX_TIMEOUT=$MATRIX_TIMEOUT" >> ${prop_file}
-      WF1=$(echo "${WF_COMMON}" | sed 's|;.*||')
-      WF2="$(get_pr_relval_args $DO_COMPARISON _${uc_tn} | sed 's|.*;||')"
+      WF1=$(echo "${WF_COMMON}" | sed 's| *;.*||;s|^ *||')
+      WF2="$(get_pr_relval_args $DO_COMPARISON _${uc_tn} | sed 's|.*; *||;s| *$||')"
       [ "${WORKFLOWS_PR_LABELS}" != "" ] && WF2="${WF2};-l ${WORKFLOWS_PR_LABELS}"
       WF2=$(echo "${WF2}" | sed 's|^;*||')
       if [ "${WF2}" != "" ] ; then WF1="${WF1};${WF2}"; fi

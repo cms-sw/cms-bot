@@ -17521,6 +17521,15 @@
                   "prodarch": 1
                 }
               ]
+            },
+            {
+              "label": "CMSSW_14_0_26",
+              "architectures": [
+                {
+                  "architecture": "el8_amd64_gcc12",
+                  "prodarch": 1
+                }
+              ]
             }
           ],
           "CMSSW_14_1": [

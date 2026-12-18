@@ -440,7 +440,7 @@ class ReleaseTester(object):
         print("runProjectInit> Going regenerate scram caches ... ")
         try:
             cmd = "cd " + self.cmsswBuildDir + "; rm -rf src; mkdir -p src; "
-            cmd += "rsync -a --no-group --copy-links $CMSSW_RELEASE_BASE/src/ src/;"
+            cmd += "git cms-addpkg '*';"
             cmd += "mv src/Geometry/TrackerSimData/data src/Geometry/TrackerSimData/data.backup;"
             cmd += "scram build -r echo_CXX"
             doCmd(cmd)
